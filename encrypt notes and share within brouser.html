@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Notes - Share Anonymously</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .note-card {
+            background-color: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            padding: 2rem;
+            transition: all 0.3s ease-in-out;
+        }
+        .note-body {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.7;
+        }
+        #loadingSpinner {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="app" class="container px-4 py-8 md:py-12">
+        
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-900">Secure Notes</h1>
+            <p class="mt-2 text-lg text-gray-600">Encrypt notes in your browser. The server never sees your secrets.</p>
+        </header>
+
+        <!-- Main Application View -->
+        <main id="mainContent" class="note-card">
+
+            <!-- Create Note View -->
+            <div id="create-note-view">
+                <form id="note-form">
+                    <div class="mb-6">
+                        <label for="note-title" class="block text-lg font-medium text-gray-700 mb-2">Note Title</label>
+                        <input type="text" id="note-title" placeholder="What's this note about?" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                    <div class="mb-6">
+                        <label for="note-body" class="block text-lg font-medium text-gray-700 mb-2">Your Secret Content</label>
+                        <textarea id="note-body" rows="10" placeholder="Type your sensitive information here... it will be encrypted before it leaves your device." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"></textarea>
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition-transform transform hover:scale-105 flex items-center justify-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                        Encrypt & Create Share Link
+                    </button>
+                </form>
+            </div>
+
+            <!-- Share Link View -->
+            <div id="share-link-view" class="hidden text-center">
+                <h2 class="text-2xl font-bold mb-4 text-green-600">Note Encrypted Successfully!</h2>
+                <p class="text-gray-600 mb-4">Share this link to grant access. The decryption key is part of the URL and is never sent to the server.</p>
+                <div class="relative bg-gray-100 p-4 rounded-lg">
+                    <input type="text" id="share-link" readonly class="w-full bg-transparent text-gray-700 border-none focus:ring-0 pr-12">
+                    <button id="copy-link-btn" title="Copy to Clipboard" class="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-blue-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    </button>
+                </div>
+                <p id="copy-feedback" class="text-green-500 mt-2 h-5"></p>
+                <button id="create-another-note" class="mt-6 bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Create Another Note</button>
+            </div>
+
+            <!-- Read Note View -->
+            <div id="read-note-view" class="hidden">
+                 <div id="loading-view" class="text-center py-10">
+                    <div id="loadingSpinner" class="w-12 h-12 rounded-full border-4 border-gray-200 mx-auto"></div>
+                    <p class="mt-4 text-lg text-gray-600">Decrypting note...</p>
+                 </div>
+                 <div id="decrypted-content" class="hidden">
+                    <h2 id="decrypted-title" class="text-3xl md:text-4xl font-bold mb-6 pb-4 border-b"></h2>
+                    <div id="decrypted-body" class="text-gray-700 text-lg note-body"></div>
+                 </div>
+                 <div id="error-view" class="hidden text-center py-10">
+                     <svg class="w-16 h-16 text-red-500 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <h2 class="text-2xl font-bold mb-2 text-red-700">Decryption Failed</h2>
+                    <p id="error-message" class="text-gray-600"></p>
+                    <a href="/" class="mt-6 inline-block bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition">Create a new secure note</a>
+                 </div>
+            </div>
+            
+        </main>
+
+        <!-- Footer -->
+        <footer class="text-center mt-8 text-gray-500">
+            <p>&copy; 2025 Secure Notes. Your privacy is protected by math.</p>
+        </footer>
+
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const createNoteView = document.getElementById('create-note-view');
+        const shareLinkView = document.getElementById('share-link-view');
+        const readNoteView = document.getElementById('read-note-view');
+        const loadingView = document.getElementById('loading-view');
+        const decryptedContent = document.getElementById('decrypted-content');
+        const errorView = document.getElementById('error-view');
+        
+        const noteForm = document.getElementById('note-form');
+        const noteTitleInput = document.getElementById('note-title');
+        const noteBodyInput = document.getElementById('note-body');
+
+        const shareLinkInput = document.getElementById('share-link');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const copyFeedback = document.getElementById('copy-feedback');
+        const createAnotherBtn = document.getElementById('create-another-note');
+
+        const decryptedTitle = document.getElementById('decrypted-title');
+        const decryptedBody = document.getElementById('decrypted-body');
+        const errorMessage = document.getElementById('error-message');
+
+
+        // --- Web Crypto API Helper Functions ---
+
+        /**
+         * Converts an ArrayBuffer to a URL-safe Base64 string.
+         * @param {ArrayBuffer} buffer The buffer to convert.
+         * @returns {string} The Base64URL string.
+         */
+        function bufferToBase64Url(buffer) {
+            return btoa(String.fromCharCode(...new Uint8Array(buffer)))
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=/g, '');
+        }
+
+        /**
+         * Converts a URL-safe Base64 string back to an ArrayBuffer.
+         * @param {string} base64Url The Base64URL string.
+         * @returns {ArrayBuffer} The restored buffer.
+         */
+        function base64UrlToBuffer(base64Url) {
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const padLength = (4 - (base64.length % 4)) % 4;
+            const padded = base64.padEnd(base64.length + padLength, '=');
+            const binary_string = atob(padded);
+            const len = binary_string.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binary_string.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        /**
+         * Generates a new AES-GCM 256-bit key.
+         * @returns {Promise<CryptoKey>} A promise that resolves with the generated key.
+         */
+        async function generateAesKey() {
+            return await window.crypto.subtle.generateKey(
+                {
+                    name: "AES-GCM",
+                    length: 256,
+                },
+                true, // extractable
+                ["encrypt", "decrypt"]
+            );
+        }
+
+        /**
+         * Encrypts plaintext using AES-GCM.
+         * @param {string} plaintext The text to encrypt.
+         * @param {CryptoKey} key The AES key to use for encryption.
+         * @returns {Promise<{ciphertext: ArrayBuffer, iv: Uint8Array}>} An object with the ciphertext and IV.
+         */
+        async function encryptText(plaintext, key) {
+            const iv = window.crypto.getRandomValues(new Uint8Array(12)); // GCM recommended IV size is 12 bytes
+            const encodedText = new TextEncoder().encode(plaintext);
+
+            const ciphertext = await window.crypto.subtle.encrypt(
+                {
+                    name: "AES-GCM",
+                    iv: iv,
+                },
+                key,
+                encodedText
+            );
+
+            return { ciphertext, iv };
+        }
+
+        /**
+         * Decrypts ciphertext using AES-GCM.
+         * @param {ArrayBuffer} ciphertext The data to decrypt.
+         * @param {CryptoKey} key The AES key to use for decryption.
+         * @param {Uint8Array} iv The Initialization Vector used during encryption.
+         * @returns {Promise<string>} A promise that resolves with the decrypted plaintext.
+         */
+        async function decryptText(ciphertext, key, iv) {
+            const decrypted = await window.crypto.subtle.decrypt(
+                {
+                    name: "AES-GCM",
+                    iv: iv,
+                },
+                key,
+                ciphertext
+            );
+
+            return new TextDecoder().decode(decrypted);
+        }
+
+
+        // --- Mock Backend/Storage ---
+        // In a real app, this would be a server API.
+        // For this MVP, we store the data in the URL itself.
+        const mockServer = {
+            // "Uploads" the data by encoding it into a URL-safe string.
+            // This string acts as our 'note ID' or 'slug'.
+            upload: (data) => {
+                const jsonString = JSON.stringify(data);
+                const encodedData = new TextEncoder().encode(jsonString);
+                return bufferToBase64Url(encodedData);
+            },
+            // "Downloads" the data by decoding it from the 'note ID'.
+            download: (id) => {
+                try {
+                    const buffer = base64UrlToBuffer(id);
+                    const jsonString = new TextDecoder().decode(buffer);
+                    return JSON.parse(jsonString);
+                } catch (e) {
+                    console.error("Failed to download/parse note data:", e);
+                    return null;
+                }
+            }
+        };
+
+
+        // --- Application Logic ---
+        
+        /**
+         * Handles the creation and encryption of a new note.
+         */
+        async function handleCreateNote(event) {
+            event.preventDefault();
+
+            const title = noteTitleInput.value.trim();
+            const body = noteBodyInput.value.trim();
+
+            if (!body) {
+                alert('The note body cannot be empty.');
+                return;
+            }
+
+            try {
+                // 1. Generate a new symmetric key for this note
+                const key = await generateAesKey();
+
+                // 2. Encrypt the note body
+                const { ciphertext, iv } = await encryptText(body, key);
+                
+                // 3. Prepare data for "upload"
+                const noteData = {
+                    title: title,
+                    // Convert buffers to base64 for JSON serialization
+                    ct: bufferToBase64Url(ciphertext),
+                    iv: bufferToBase64Url(iv),
+                };
+
+                // 4. "Upload" to mock server to get an ID
+                const noteId = mockServer.upload(noteData);
+
+                // 5. Export the raw key to include in the URL fragment
+                const rawKey = await window.crypto.subtle.exportKey("raw", key);
+                const keyB64 = bufferToBase64Url(rawKey);
+
+                // 6. Construct the final shareable URL
+                const url = new URL(window.location.href);
+                url.search = `?id=${noteId}`;
+                url.hash = keyB64;
+                
+                // 7. Display the share link view
+                shareLinkInput.value = url.toString();
+                createNoteView.classList.add('hidden');
+                shareLinkView.classList.remove('hidden');
+
+            } catch (error) {
+                console.error('Encryption failed:', error);
+                alert('An error occurred during encryption. See console for details.');
+            }
+        }
+
+        /**
+         * Handles the decryption and display of a note from the URL.
+         */
+        async function handleReadNote() {
+            const params = new URLSearchParams(window.location.search);
+            const noteId = params.get('id');
+            const keyB64 = window.location.hash.substring(1);
+
+            if (!noteId || !keyB64) {
+                // Not in "read mode", so ensure create view is shown
+                createNoteView.classList.remove('hidden');
+                return;
+            }
+
+            // In "read mode", hide create view and show read view
+            createNoteView.classList.add('hidden');
+            readNoteView.classList.remove('hidden');
+
+            try {
+                // 1. "Download" the note data using the ID
+                const noteData = mockServer.download(noteId);
+                if (!noteData) throw new Error("Note data could not be retrieved or is invalid.");
+
+                // 2. Import the key from the URL fragment
+                const rawKey = base64UrlToBuffer(keyB64);
+                const key = await window.crypto.subtle.importKey(
+                    "raw",
+                    rawKey,
+                    { name: "AES-GCM" },
+                    true,
+                    ["decrypt"]
+                );
+
+                // 3. Decode ciphertext and IV from base64
+                const ciphertext = base64UrlToBuffer(noteData.ct);
+                const iv = base64UrlToBuffer(noteData.iv);
+
+                // 4. Decrypt the content
+                const decryptedBodyText = await decryptText(ciphertext, key, iv);
+
+                // 5. Display the decrypted content
+                decryptedTitle.textContent = noteData.title || "Untitled Note";
+                decryptedBody.textContent = decryptedBodyText;
+                
+                loadingView.classList.add('hidden');
+                decryptedContent.classList.remove('hidden');
+
+            } catch (error) {
+                console.error('Decryption failed:', error);
+                errorMessage.textContent = `Could not decrypt the note. The link might be corrupted, or the note has expired. (${error.message})`;
+                loadingView.classList.add('hidden');
+                errorView.classList.remove('hidden');
+            }
+        }
+        
+        /**
+         * Handles copying the share link to the clipboard.
+         */
+        function handleCopyLink() {
+            // Using `document.execCommand` for broader browser compatibility in iFrames
+            shareLinkInput.select();
+            shareLinkInput.setSelectionRange(0, 99999); // For mobile devices
+            try {
+                document.execCommand('copy');
+                copyFeedback.textContent = 'Copied to clipboard!';
+            } catch (err) {
+                copyFeedback.textContent = 'Failed to copy.';
+                console.error('Failed to copy text: ', err);
+            }
+            
+            setTimeout(() => {
+                copyFeedback.textContent = '';
+            }, 2000);
+        }
+        
+        /**
+         * Resets the UI to the initial state for creating a new note.
+         */
+        function resetToCreateView() {
+            // Clear the URL to avoid re-entering read mode on reload
+            const url = new URL(window.location.href);
+            url.search = '';
+            url.hash = '';
+            history.pushState({}, '', url.toString());
+
+            // Reset form fields
+            noteTitleInput.value = '';
+            noteBodyInput.value = '';
+            
+            // Toggle views
+            shareLinkView.classList.add('hidden');
+            createNoteView.classList.remove('hidden');
+        }
+
+        // --- Event Listeners ---
+        noteForm.addEventListener('submit', handleCreateNote);
+        copyLinkBtn.addEventListener('click', handleCopyLink);
+        createAnotherBtn.addEventListener('click', resetToCreateView);
+
+        // --- Initial Load ---
+        // Check if we are in "read mode" when the page loads.
+        document.addEventListener('DOMContentLoaded', handleReadNote);
+
+    </script>
+</body>
+</html>
